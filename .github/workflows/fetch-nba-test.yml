@@ -1,6 +1,10 @@
 name: NBA data test
 
 on:
+  push:
+    branches: [ "website" ]
+    paths:
+      - ".github/workflows/fetch-nba-test.yml"
   workflow_dispatch:
   schedule:
     - cron: '*/5 * * * *'
