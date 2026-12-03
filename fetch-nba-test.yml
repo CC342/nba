@@ -1,0 +1,27 @@
+name: NBA data test
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '*/5 * * * *'
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch NBA data
+        run: |
+          mkdir -p data
+          curl -s -A "Mozilla/5.0" -H "Referer: https://www.nba.com/" "https://content-api-prod.nba.com/public/1/leagues/nba/content" -o data/news.json -w "news: %{http_code}\n"
+          curl -s -A "Mozilla/5.0" -H "Referer: https://www.nba.com/" -H "Accept: application/json" "https://stats.nba.com/stats/leaguestandingsv3?LeagueID=00&Season=2026-27&SeasonType=Regular%20Season" -o data/standings.json -w "standings: %{http_code}\n"
+          curl -s -A "Mozilla/5.0" -H "Referer: https://www.nba.com/" "https://cdn.nba.com/static/json/liveData/scoreboard/todaysScoreboard_00.json" -o data/scoreboard.json -w "scoreboard: %{http_code}\n"
+          curl -s -A "Mozilla/5.0" -H "Referer: https://www.nba.com/" "https://core-api.nba.com/cp/api/v1.9/feeds/gamecardfeed?gamedate=12/03/2026&platform=web" -o data/gamecardfeed.json -w "gamecardfeed: %{http_code}\n"
+          ls -la data/
+      - name: Commit data
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@github.com"
+          git add data/
+          git diff --cached --quiet || git commit -m "NBA data $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          git push
