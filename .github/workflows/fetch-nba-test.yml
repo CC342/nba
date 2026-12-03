@@ -20,9 +20,17 @@ jobs:
       - name: Fetch NBA data
         run: |
           mkdir -p data
+          BASE="https://site.api.espn.com/apis/common/v3/sports/basketball/nba/statistics/byathlete?region=us&lang=en&contentorigin=espn"
           curl -s --max-time 30 -A "Mozilla/5.0" -H "Referer: https://www.nba.com/" "https://content-api-prod.nba.com/public/1/leagues/nba/content" -o data/news.json -w "news: %{http_code}\n" || echo "news: FAILED"
           curl -s --max-time 30 -A "Mozilla/5.0" "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard" -o data/espn_scoreboard.json -w "espn_scoreboard: %{http_code}\n" || echo "espn_scoreboard: FAILED"
-          curl -s --max-time 30 -A "Mozilla/5.0" "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/standings" -o data/espn_standings.json -w "espn_standings: %{http_code}\n" || echo "espn_standings: FAILED"
+          curl -s --max-time 30 -A "Mozilla/5.0" "https://site.api.espn.com/apis/v2/sports/basketball/nba/standings" -o data/espn_standings.json -w "espn_standings: %{http_code}\n" || echo "espn_standings: FAILED"
+          curl -s --max-time 30 -A "Mozilla/5.0" "$BASE&isqualified=true&page=1&limit=10&sort=offensive.avgPoints%3Adesc" -o data/espn_leaders_points.json -w "leaders_points: %{http_code}\n" || echo "leaders_points: FAILED"
+          curl -s --max-time 30 -A "Mozilla/5.0" "$BASE&isqualified=true&page=1&limit=10&sort=general.avgRebounds%3Adesc" -o data/espn_leaders_rebounds.json -w "leaders_rebounds: %{http_code}\n" || echo "leaders_rebounds: FAILED"
+          curl -s --max-time 30 -A "Mozilla/5.0" "$BASE&isqualified=true&page=1&limit=10&sort=offensive.avgAssists%3Adesc" -o data/espn_leaders_assists.json -w "leaders_assists: %{http_code}\n" || echo "leaders_assists: FAILED"
+          curl -s --max-time 30 -A "Mozilla/5.0" "$BASE&isqualified=true&page=1&limit=10&sort=defensive.avgSteals%3Adesc" -o data/espn_leaders_steals.json -w "leaders_steals: %{http_code}\n" || echo "leaders_steals: FAILED"
+          curl -s --max-time 30 -A "Mozilla/5.0" "$BASE&isqualified=true&page=1&limit=10&sort=defensive.avgBlocks%3Adesc" -o data/espn_leaders_blocks.json -w "leaders_blocks: %{http_code}\n" || echo "leaders_blocks: FAILED"
+          curl -s --max-time 30 -A "Mozilla/5.0" "$BASE&isqualified=true&page=1&limit=10&sort=offensive.avgThreePointFieldGoalsMade%3Adesc" -o data/espn_leaders_threepoint.json -w "leaders_threepoint: %{http_code}\n" || echo "leaders_threepoint: FAILED"
+          curl -s --max-time 60 -A "Mozilla/5.0" "$BASE&isqualified=false&page=1&limit=500&sort=general.avgMinutes%3Adesc" -o data/espn_players.json -w "players: %{http_code}\n" || echo "players: FAILED"
           ls -la data/
       - name: Commit data
         run: |
