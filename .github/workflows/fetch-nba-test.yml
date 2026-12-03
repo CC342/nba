@@ -1,5 +1,8 @@
 name: NBA data test
 
+permissions:
+  contents: write
+
 on:
   push:
     branches: [ "website" ]
@@ -18,9 +21,8 @@ jobs:
         run: |
           mkdir -p data
           curl -s --max-time 30 -A "Mozilla/5.0" -H "Referer: https://www.nba.com/" "https://content-api-prod.nba.com/public/1/leagues/nba/content" -o data/news.json -w "news: %{http_code}\n" || echo "news: FAILED"
-          curl -s --max-time 30 -A "Mozilla/5.0" -H "Referer: https://www.nba.com/" -H "Accept: application/json" "https://stats.nba.com/stats/leaguestandingsv3?LeagueID=00&Season=2026-27&SeasonType=Regular%20Season" -o data/standings.json -w "standings: %{http_code}\n" || echo "standings: FAILED"
-          curl -s --max-time 30 -A "Mozilla/5.0" -H "Referer: https://www.nba.com/" "https://cdn.nba.com/static/json/liveData/scoreboard/todaysScoreboard_00.json" -o data/scoreboard.json -w "scoreboard: %{http_code}\n" || echo "scoreboard: FAILED"
-          curl -s --max-time 30 -A "Mozilla/5.0" -H "Referer: https://www.nba.com/" "https://core-api.nba.com/cp/api/v1.9/feeds/gamecardfeed?gamedate=12/03/2026&platform=web" -o data/gamecardfeed.json -w "gamecardfeed: %{http_code}\n" || echo "gamecardfeed: FAILED"
+          curl -s --max-time 30 -A "Mozilla/5.0" "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard" -o data/espn_scoreboard.json -w "espn_scoreboard: %{http_code}\n" || echo "espn_scoreboard: FAILED"
+          curl -s --max-time 30 -A "Mozilla/5.0" "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/standings" -o data/espn_standings.json -w "espn_standings: %{http_code}\n" || echo "espn_standings: FAILED"
           ls -la data/
       - name: Commit data
         run: |
