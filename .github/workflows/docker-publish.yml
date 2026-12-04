@@ -1,38 +1,99 @@
-name: Build and Push Docker Image (V2)
+name: Test AMD Docker Build (installer package)
 
 on:
   push:
-    branches: [ "hfspace" ]
+    branches: ["test-amd-build"]
     paths:
-      - "V2/**"
-      - ".github/workflows/**"
+      - ".github/workflows/test-amd-build.yml"
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
-  build:
-    runs-on: ubuntu-latest
-
+  amd-build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v3
-
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v2
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v2
-
-      - name: Login to Docker Hub
-        uses: docker/login-action@v2
+      - name: Checkout test branch
+        uses: actions/checkout@v4
         with:
-          username: ${{ secrets.DOCKER_USERNAME }}
-          password: ${{ secrets.DOCKER_PASSWORD }}
+          ref: test-amd-build
 
-      - name: Build and push
-        uses: docker/build-push-action@v4
-        with:
-          context: ./V2
-          file: ./V2/Dockerfile
-          push: true
-          platforms: linux/arm64
-          tags: ${{ secrets.DOCKER_USERNAME }}/nbaflask:latest
+      - name: Download installer package
+        run: |
+          curl -fsSL -o nba-package.zip "https://muse.ai/files/1342798565583755/1135830965935103/jzlqawdz6e575tecu23vq1a6/nba-package.zip"
+          echo "52305f41b9d4e1006d8640241823a633  nba-package.zip" | md5sum -c -
+          mkdir -p pkg && unzip -o nba-package.zip -d pkg
+          ls -l pkg/nba-package/
+
+      - name: Prepare build context (as installer does)
+        run: |
+          cd pkg/nba-package
+          echo '{}' > game.json
+          ls -l
+          uname -m
+          docker --version
+
+      - name: Build Docker image
+        run: |
+          cd pkg/nba-package
+          START=$(date +%s)
+          docker build -t nba-local:latest .
+          echo "BUILD_SECONDS=$(( $(date +%s) - START ))" | tee -a "$GITHUB_ENV"
+          docker images nba-local:latest
+
+      - name: Run container (dummy key, no domain, no nginx)
+        run: |
+          docker run -d --name nba --restart unless-stopped -p 127.0.0.1:9000:7860 -e BALLDONTLIE_API_KEY=test-dummy-key -e PUBLIC_BASE=http://127.0.0.1:9000 nba-local:latest
+          docker ps --filter name=nba --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}'
+
+      - name: Smoke test homepage
+        run: |
+          CODE=000
+          for i in $(seq 1 30); do
+            CODE=$(curl -s -o /tmp/home.html -w "%{http_code}" --max-time 5 http://127.0.0.1:9000/ || echo 000)
+            echo "attempt $i: homepage HTTP $CODE"
+            if [ "$CODE" = "200" ]; then break; fi
+            sleep 2
+          done
+          echo "HOMEPAGE_CODE=$CODE" | tee -a "$GITHUB_ENV"
+          echo "--- homepage head ---"
+          head -c 500 /tmp/home.html; echo
+          echo "--- clearkey (empty game.json, expect 404) ---"
+          curl -s -o /dev/null -w "clearkey HTTP %{http_code}\n" --max-time 10 http://127.0.0.1:9000/atlantahawks/clearkey || true
+          echo "--- docker ps ---"
+          docker ps --filter name=nba --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}'
+          echo "--- container logs (tail 50) ---"
+          docker logs nba --tail 50 || true
+          if [ "$CODE" != "200" ]; then echo "HOMEPAGE NOT 200"; docker logs nba --tail 100; exit 1; fi
+
+      - name: Write result file
+        if: always()
+        run: |
+          {
+            echo "# AMD build test result"
+            echo ""
+            echo "- run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            echo "- branch: $GITHUB_REF_NAME, sha: $GITHUB_SHA"
+            echo "- runner: ubuntu-24.04 ($(uname -m))"
+            echo "- build seconds: ${BUILD_SECONDS:-unknown}"
+            echo "- homepage HTTP: ${HOMEPAGE_CODE:-unknown}"
+            echo ""
+            echo "## docker ps"
+            docker ps -a --filter name=nba --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}' || true
+            echo ""
+            echo "## container logs (tail 80)"
+            echo '```'
+            docker logs nba --tail 80 2>&1 || true
+            echo '```'
+          } > amd-test-result.md
+          cat amd-test-result.md
+
+      - name: Push result file to test branch
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add amd-test-result.md
+          git diff --cached --quiet && echo "no changes to commit" || (git commit -m "AMD build test result for run $GITHUB_RUN_ID" && git push origin HEAD:test-amd-build) || echo "result push failed (token permissions?)"
